@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jelajah NKRI – Peta Interaktif Bertenaga AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --merah: #CC2936;
+    --putih: #F8F4E8;
+    --biru-tua: #0D2B55;
+    --biru-tengah: #1A5276;
+    --biru-muda: #2E86C1;
+    --emas: #F4A825;
+    --hijau: #1E8449;
+    --laut: #1a6fa3;
+    --laut-muda: #5dade2;
+    --panel-bg: rgba(13,43,85,0.92);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Nunito', sans-serif;
+    background: linear-gradient(160deg, #0a1f40 0%, #0d2b55 40%, #0f3460 100%);
+    min-height: 100vh;
+    color: var(--putih);
+    overflow-x: hidden;
+  }
+
+  /* HEADER */
+  header {
+    text-align: center;
+    padding: 28px 16px 12px;
+    position: relative;
+  }
+  header::after {
+    content:'';
+    display:block;
+    width:80px; height:3px;
+    background: linear-gradient(90deg, var(--merah), var(--emas));
+    margin: 10px auto 0;
+    border-radius: 3px;
+  }
+  .header-badge {
+    display:inline-block;
+    background: linear-gradient(135deg, var(--merah), #8B0000);
+    color:#fff;
+    font-size:11px; font-weight:800;
+    padding:4px 14px; border-radius:20px;
+    letter-spacing:1.5px; text-transform:uppercase;
+    margin-bottom:10px;
+  }
+  header h1 {
+    font-family:'Baloo 2', cursive;
+    font-size: clamp(1.6rem, 5vw, 2.6rem);
+    font-weight:800;
+    color:#fff;
+    line-height:1.15;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.5);
+  }
+  header h1 span { color: var(--emas); }
+  header p {
+    font-size:0.88rem; color:rgba(255,255,255,0.65);
+    margin-top:6px;
+  }
+
+  /* PETUNJUK */
+  .petunjuk {
+    display:flex; flex-wrap:wrap; justify-content:center; gap:10px;
+    padding: 12px 16px;
+  }
+  .petunjuk-item {
+    background:rgba(255,255,255,0.07);
+    border:1px solid rgba(255,255,255,0.12);
+    border-radius:30px;
+    padding:6px 16px;
+    font-size:0.78rem;
+    display:flex; align-items:center; gap:6px;
+    color:rgba(255,255,255,0.8);
+  }
+  .petunjuk-item .dot {
+    width:9px; height:9px; border-radius:50%;
+    animation: pulse-dot 2s infinite;
+  }
+  @keyframes pulse-dot {
+    0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)}
+  }
+
+  /* LAYOUT UTAMA */
+  .main-layout {
+    display:flex; flex-direction:column; align-items:center;
+    padding: 10px 12px 20px;
+    gap:16px;
+    max-width:960px;
+    margin:0 auto;
+  }
+
+  /* PETA */
+  .map-container {
+    width:100%; position:relative;
+    background: radial-gradient(ellipse at center, #1a4a7a 0%, #0d2b55 70%);
+    border-radius:20px;
+    border: 2px solid rgba(255,255,255,0.12);
+    overflow:hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    padding: 10px;
+  }
+
+  /* Efek gelombang laut */
+  .map-container::before {
+    content:'';
+    position:absolute; inset:0;
+    background: repeating-linear-gradient(
+      90deg,
+      transparent 0px, transparent 30px,
+      rgba(255,255,255,0.015) 30px, rgba(255,255,255,0.015) 31px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px, transparent 30px,
+      rgba(255,255,255,0.015) 30px, rgba(255,255,255,0.015) 31px
+    );
+    pointer-events:none;
+  }
+
+  .map-svg-wrapper {
+    position:relative;
+    width:100%;
+  }
+
+  svg#peta {
+    width:100%; height:auto;
+    display:block;
+    filter: drop-shadow(0 4px 20px rgba(0,0,0,0.4));
+  }
+
+  /* Zona peta - hover & klik */
+  .zona {
+    cursor:pointer;
+    transition: all 0.25s ease;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.3));
+  }
+  .zona:hover { filter: brightness(1.25) drop-shadow(0 4px 14px rgba(244,168,37,0.6)); transform: translateY(-1px); }
+  .zona.aktif { filter: brightness(1.3) drop-shadow(0 0 20px rgba(244,168,37,0.9)); }
+
+  /* Label zona */
+  .zona-label {
+    font-family:'Nunito', sans-serif;
+    font-weight:800;
+    font-size:8px;
+    fill:white;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    pointer-events:none;
+    text-anchor:middle;
+  }
+
+  /* Titik hotspot */
+  .hotspot {
+    cursor:pointer;
+    transition: all 0.25s;
+  }
+  .hotspot:hover circle { r: 9; }
+  .hotspot.aktif circle { r: 10; }
+  .hotspot-ring {
+    animation: ring-pulse 2s infinite;
+    transform-origin: center;
+  }
+  @keyframes ring-pulse {
+    0%{r:12;opacity:0.7} 100%{r:20;opacity:0}
+  }
+
+  /* PANEL AI */
+  .ai-panel {
+    width:100%;
+    background: var(--panel-bg);
+    border-radius:20px;
+    border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter:blur(12px);
+    overflow:hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.4);
+  }
+
+  .ai-header {
+    background: linear-gradient(135deg, #1a3a6a, #0f2540);
+    padding:14px 20px;
+    display:flex; align-items:center; gap:12px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .ai-avatar {
+    width:42px; height:42px; border-radius:50%;
+    background: linear-gradient(135deg, var(--emas), var(--merah));
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.3rem; flex-shrink:0;
+    box-shadow:0 0 16px rgba(244,168,37,0.5);
+  }
+  .ai-info h3 {
+    font-family:'Baloo 2', cursive;
+    font-size:1rem; font-weight:700; color:#fff;
+  }
+  .ai-info span {
+    font-size:0.72rem; color:var(--emas);
+    font-weight:600; letter-spacing:0.5px;
+  }
+
+  /* Status indicator */
+  .status-dot {
+    width:8px; height:8px; border-radius:50%;
+    background:#2ecc71;
+    margin-left:auto;
+    box-shadow: 0 0 8px #2ecc71;
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  .ai-body {
+    padding:18px 20px;
+    min-height:140px;
+  }
+
+  .ai-welcome {
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:10px;
+    text-align:center; padding:20px 0;
+    color:rgba(255,255,255,0.5);
+  }
+  .ai-welcome .icon { font-size:2.5rem; }
+  .ai-welcome p { font-size:0.85rem; line-height:1.6; max-width:320px; }
+
+  /* Bubble chat AI */
+  .chat-area {
+    display:flex; flex-direction:column; gap:12px;
+    max-height:220px; overflow-y:auto;
+    padding-right:4px;
+  }
+  .chat-area::-webkit-scrollbar { width:4px; }
+  .chat-area::-webkit-scrollbar-track { background:rgba(255,255,255,0.05); border-radius:4px; }
+  .chat-area::-webkit-scrollbar-thumb { background:var(--biru-muda); border-radius:4px; }
+
+  .msg-ai, .msg-user {
+    max-width:90%; padding:12px 16px;
+    border-radius:18px; font-size:0.88rem; line-height:1.65;
+    animation: msg-in 0.3s ease;
+  }
+  @keyframes msg-in { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+  .msg-ai {
+    background: linear-gradient(135deg, rgba(26,82,118,0.8), rgba(13,43,85,0.8));
+    border: 1px solid rgba(46,134,193,0.4);
+    border-bottom-left-radius:6px;
+    align-self:flex-start;
+  }
+  .msg-ai .msg-label {
+    font-size:0.7rem; font-weight:700; color:var(--emas);
+    margin-bottom:5px; letter-spacing:0.5px;
+    display:flex; align-items:center; gap:5px;
+  }
+  .msg-user {
+    background: linear-gradient(135deg, rgba(204,41,54,0.7), rgba(139,0,0,0.7));
+    border: 1px solid rgba(204,41,54,0.4);
+    border-bottom-right-radius:6px;
+    align-self:flex-end;
+    color:#fff;
+  }
+
+  /* Typing indicator */
+  .typing-indicator {
+    display:flex; align-items:center; gap:4px;
+    padding:10px 16px;
+    background: linear-gradient(135deg, rgba(26,82,118,0.6), rgba(13,43,85,0.6));
+    border-radius:18px; border-bottom-left-radius:6px;
+    width:fit-content;
+    align-self:flex-start;
+    border: 1px solid rgba(46,134,193,0.3);
+  }
+  .typing-indicator span {
+    width:7px; height:7px; background:rgba(255,255,255,0.6);
+    border-radius:50%; animation: bounce 1.2s infinite;
+  }
+  .typing-indicator span:nth-child(2){ animation-delay:.2s }
+  .typing-indicator span:nth-child(3){ animation-delay:.4s }
+  @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+  /* TTS Controls */
+  .tts-bar {
+    padding:10px 20px 14px;
+    display:flex; align-items:center; gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .btn-suara {
+    display:flex; align-items:center; gap:7px;
+    background: linear-gradient(135deg, var(--emas), #e67e22);
+    color:#fff; font-family:'Nunito', sans-serif;
+    font-weight:800; font-size:0.82rem;
+    border:none; border-radius:30px; cursor:pointer;
+    padding:8px 18px;
+    transition: all 0.2s;
+    box-shadow: 0 4px 14px rgba(244,168,37,0.4);
+  }
+  .btn-suara:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(244,168,37,0.5); }
+  .btn-suara:active { transform:translateY(0); }
+  .btn-suara:disabled { opacity:0.5; cursor:not-allowed; transform:none; }
+  .btn-suara.playing {
+    background: linear-gradient(135deg, #2ecc71, #1a8a40);
+    box-shadow: 0 4px 14px rgba(46,204,113,0.4);
+    animation: pulse-btn 1.5s infinite;
+  }
+  @keyframes pulse-btn { 0%,100%{box-shadow:0 4px 14px rgba(46,204,113,0.4)} 50%{box-shadow:0 4px 24px rgba(46,204,113,0.7)} }
+
+  .btn-stop {
+    display:flex; align-items:center; gap:5px;
+    background:rgba(204,41,54,0.3); border:1px solid rgba(204,41,54,0.5);
+    color:#ff8888; border-radius:30px; cursor:pointer; padding:8px 14px;
+    font-family:'Nunito',sans-serif; font-size:0.8rem; font-weight:700;
+    transition:all 0.2s;
+  }
+  .btn-stop:hover { background:rgba(204,41,54,0.5); }
+
+  /* Input tanya */
+  .input-area {
+    padding: 0 20px 18px;
+    display:flex; gap:8px;
+  }
+  .input-tanya {
+    flex:1; background:rgba(255,255,255,0.07);
+    border:1px solid rgba(255,255,255,0.15); border-radius:30px;
+    color:#fff; font-family:'Nunito',sans-serif; font-size:0.85rem;
+    padding:10px 16px; outline:none;
+    transition: border-color 0.2s;
+  }
+  .input-tanya:focus { border-color:var(--biru-muda); }
+  .input-tanya::placeholder { color:rgba(255,255,255,0.35); }
+  .btn-tanya {
+    background: linear-gradient(135deg, var(--biru-muda), var(--biru-tua));
+    color:#fff; border:none; border-radius:30px; cursor:pointer;
+    padding:10px 18px; font-family:'Nunito',sans-serif;
+    font-weight:700; font-size:0.82rem;
+    transition:all 0.2s;
+    white-space:nowrap;
+  }
+  .btn-tanya:hover { filter:brightness(1.15); }
+  .btn-tanya:disabled { opacity:0.5; cursor:not-allowed; }
+
+  /* Footer info */
+  .footer-info {
+    display:flex; flex-wrap:wrap; gap:8px;
+    justify-content:center; padding:0 12px 10px;
+  }
+  .info-chip {
+    background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+    border-radius:20px; padding:5px 14px; font-size:0.75rem;
+    color:rgba(255,255,255,0.6);
+    display:flex; align-items:center; gap:5px;
+  }
+
+  /* Toast notif */
+  .toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:rgba(30,132,73,0.95); color:#fff;
+    padding:10px 22px; border-radius:30px; font-size:0.85rem;
+    font-weight:700; z-index:9999; opacity:0; pointer-events:none;
+    transition:opacity 0.3s, bottom 0.3s;
+    box-shadow:0 6px 24px rgba(0,0,0,0.4);
+  }
+  .toast.show { opacity:1; bottom:30px; }
+
+  /* Legenda */
+  .legenda {
+    display:flex; flex-wrap:wrap; gap:8px;
+    padding:6px 14px 12px; justify-content:center;
+  }
+  .leg-item {
+    display:flex; align-items:center; gap:5px;
+    font-size:0.75rem; color:rgba(255,255,255,0.7);
+  }
+  .leg-dot { width:12px; height:12px; border-radius:3px; flex-shrink:0; }
+
+  /* RESPONSIVE */
+  @media(max-width:600px) {
+    .tts-bar { gap:7px; }
+    .btn-suara { font-size:0.75rem; padding:7px 14px; }
+    .ai-body { padding:14px 16px; }
+    .input-area { padding:0 14px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-badge">🏫 PPKn Kelas VII · Bab 5</div>
+  <h1>Jelajah <span>Wilayah NKRI</span><br>Peta Interaktif + AI</h1>
+  <p>Klik wilayah di peta → AI akan menjelaskan dengan suara! 🔊</p>
+</header>
+
+<div class="petunjuk">
+  <div class="petunjuk-item"><span class="dot" style="background:#2ecc71"></span>Klik area pulau/wilayah</div>
+  <div class="petunjuk-item"><span class="dot" style="background:var(--emas)"></span>Dengarkan penjelasan AI</div>
+  <div class="petunjuk-item"><span class="dot" style="background:var(--biru-muda)"></span>Ajukan pertanyaan langsung</div>
+</div>
+
+<div class="main-layout">
+
+  <!-- PETA SVG NKRI -->
+  <div class="map-container">
+    <div class="map-svg-wrapper">
+      <svg id="peta" viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg">
+        <!-- Background laut -->
+        <defs>
+          <radialGradient id="lautGrad" cx="50%" cy="50%" r="60%">
+            <stop offset="0%" stop-color="#1a5c8a"/>
+            <stop offset="100%" stop-color="#0d2b55"/>
+          </radialGradient>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+            <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <rect width="900" height="420" fill="url(#lautGrad)" rx="12"/>
+
+        <!-- Grid laut halus -->
+        <g stroke="rgba(255,255,255,0.04)" stroke-width="1">
+          <line x1="0" y1="84" x2="900" y2="84"/>
+          <line x1="0" y1="168" x2="900" y2="168"/>
+          <line x1="0" y1="252" x2="900" y2="252"/>
+          <line x1="0" y1="336" x2="900" y2="336"/>
+          <line x1="180" y1="0" x2="180" y2="420"/>
+          <line x1="360" y1="0" x2="360" y2="420"/>
+          <line x1="540" y1="0" x2="540" y2="420"/>
+          <line x1="720" y1="0" x2="720" y2="420"/>
+        </g>
+
+        <!-- Garis khatulistiwa -->
+        <line x1="0" y1="195" x2="900" y2="195" stroke="rgba(244,168,37,0.35)" stroke-width="1.5" stroke-dasharray="8,5"/>
+        <text x="820" y="191" fill="rgba(244,168,37,0.7)" font-size="9" font-family="Nunito" font-weight="700">Ekuator 0°</text>
+
+        <!-- Teks arah mata angin -->
+        <text x="450" y="22" text-anchor="middle" fill="rgba(255,255,255,0.3)" font-size="10" font-family="Nunito" font-weight="700">UTARA ↑</text>
+        <text x="450" y="415" text-anchor="middle" fill="rgba(255,255,255,0.3)" font-size="10" font-family="Nunito" font-weight="700">↓ SELATAN</text>
+        <text x="16" y="215" fill="rgba(255,255,255,0.3)" font-size="10" font-family="Nunito" font-weight="700">← BARAT</text>
+        <text x="850" y="215" fill="rgba(255,255,255,0.3)" font-size="10" font-family="Nunito" font-weight="700">TIMUR →</text>
+
+        <!-- ===== PULAU SUMATERA ===== -->
+        <g class="zona" id="zona-sumatera" onclick="klikZona('sumatera')" data-nama="Pulau Sumatera">
+          <path d="M 62 130 L 78 118 L 95 112 L 115 108 L 138 110 L 158 115 L 170 125 L 178 140 L 183 155 L 182 172 L 175 188 L 165 200 L 150 212 L 132 222 L 115 230 L 98 234 L 80 230 L 65 220 L 54 205 L 48 188 L 48 170 L 52 152 L 58 140 Z"
+            fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="116" y="178">SUMATERA</text>
+        </g>
+
+        <!-- ===== PULAU JAWA ===== -->
+        <g class="zona" id="zona-jawa" onclick="klikZona('jawa')" data-nama="Pulau Jawa">
+          <path d="M 148 252 L 168 246 L 195 243 L 225 242 L 255 243 L 280 245 L 302 248 L 315 255 L 318 263 L 308 270 L 285 274 L 258 275 L 230 274 L 200 271 L 175 266 L 155 260 Z"
+            fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="233" y="262">JAWA</text>
+        </g>
+
+        <!-- ===== KALIMANTAN ===== -->
+        <g class="zona" id="zona-kalimantan" onclick="klikZona('kalimantan')" data-nama="Pulau Kalimantan">
+          <path d="M 285 118 L 310 108 L 340 103 L 370 104 L 398 110 L 418 122 L 430 140 L 432 162 L 425 183 L 410 200 L 390 213 L 365 220 L 340 222 L 315 218 L 294 205 L 278 188 L 272 168 L 273 148 L 280 132 Z"
+            fill="#3aaa55" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="352" y="168">KALIMANTAN</text>
+        </g>
+
+        <!-- ===== SULAWESI ===== -->
+        <g class="zona" id="zona-sulawesi" onclick="klikZona('sulawesi')" data-nama="Pulau Sulawesi">
+          <path d="M 465 115 L 480 108 L 492 112 L 500 125 L 498 142 L 488 155 L 476 165 L 472 178 L 475 192 L 482 200 L 485 212 L 478 220 L 468 218 L 460 205 L 458 188 L 462 172 L 468 158 L 470 142 L 462 128 Z"
+            fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <!-- Lengan timur laut Sulawesi -->
+          <path d="M 488 130 L 510 118 L 530 115 L 545 120 L 548 132 L 538 140 L 518 143 L 498 140 Z"
+            fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <!-- Lengan tenggara Sulawesi -->
+          <path d="M 478 195 L 500 198 L 518 205 L 525 218 L 518 228 L 500 230 L 482 225 Z"
+            fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="492" y="165">SULAWESI</text>
+        </g>
+
+        <!-- ===== PAPUA ===== -->
+        <g class="zona" id="zona-papua" onclick="klikZona('papua')" data-nama="Pulau Papua">
+          <path d="M 672 155 L 695 138 L 722 128 L 752 125 L 778 128 L 800 138 L 815 152 L 820 168 L 814 185 L 798 198 L 775 208 L 748 212 L 720 208 L 695 198 L 678 182 L 672 168 Z"
+            fill="#3aaa55" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <!-- Ekor barat Papua -->
+          <path d="M 640 175 L 658 168 L 675 168 L 675 182 L 658 185 L 641 182 Z"
+            fill="#3aaa55" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="745" y="177">PAPUA</text>
+        </g>
+
+        <!-- ===== NUSA TENGGARA ===== -->
+        <g class="zona" id="zona-ntt" onclick="klikZona('ntt')" data-nama="Nusa Tenggara">
+          <ellipse cx="362" cy="280" rx="20" ry="10" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="400" cy="285" rx="16" ry="9" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="435" cy="288" rx="14" ry="8" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="465" cy="290" rx="12" ry="7" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="413" y="287">NUSA TENGGARA</text>
+        </g>
+
+        <!-- ===== MALUKU ===== -->
+        <g class="zona" id="zona-maluku" onclick="klikZona('maluku')" data-nama="Kepulauan Maluku">
+          <ellipse cx="572" cy="175" rx="12" ry="20" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="605" cy="155" rx="10" ry="16" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="595" cy="205" rx="9" ry="14" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <ellipse cx="625" cy="195" rx="8" ry="13" fill="#2a8a45" stroke="#1a5c30" stroke-width="1.5" opacity="0.9"/>
+          <text class="zona-label" x="600" y="175">MALUKU</text>
+        </g>
+
+        <!-- ===== ZONA PERAIRAN ===== -->
+        <!-- Laut Teritorial (ring biru) -->
+        <g class="zona" id="zona-laut-teritorial" onclick="klikZona('laut-teritorial')" data-nama="Laut Teritorial">
+          <path d="M 30 50 L 180 50 L 180 370 L 30 370 Z" fill="rgba(46,134,193,0.08)" stroke="rgba(46,134,193,0.5)" stroke-width="1.5" stroke-dasharray="5,4"/>
+          <text class="zona-label" x="105" y="380" fill="rgba(93,173,226,0.9)" font-size="7.5">LAUT TERITORIAL (12 mil)</text>
+        </g>
+
+        <!-- ZEE -->
+        <g class="zona" id="zona-zee" onclick="klikZona('zee')" data-nama="Zona Ekonomi Eksklusif (ZEE)">
+          <rect x="10" y="30" width="880" height="360" fill="rgba(26,111,163,0.06)" stroke="rgba(93,173,226,0.3)" stroke-width="1" stroke-dasharray="8,6" rx="10"/>
+          <text class="zona-label" x="450" y="48" fill="rgba(93,173,226,0.8)" font-size="8">ZONA EKONOMI EKSKLUSIF – ZEE (200 mil laut)</text>
+        </g>
+
+        <!-- ===== HOTSPOT BATAS WILAYAH ===== -->
+        <!-- Barat: P. Rondo -->
+        <g class="hotspot" id="hs-barat" onclick="klikHotspot('barat')">
+          <circle cx="30" cy="168" r="14" fill="rgba(204,41,54,0.25)" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle class="hotspot-ring" cx="30" cy="168" r="12" fill="none" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle cx="30" cy="168" r="6" fill="#CC2936" stroke="white" stroke-width="1.5"/>
+          <text x="30" y="190" text-anchor="middle" fill="#ff9999" font-size="7.5" font-family="Nunito" font-weight="800">← BARAT</text>
+          <text x="30" y="199" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="6.5" font-family="Nunito">P. Rondo</text>
+        </g>
+
+        <!-- Timur: Merauke -->
+        <g class="hotspot" id="hs-timur" onclick="klikHotspot('timur')">
+          <circle cx="870" cy="200" r="14" fill="rgba(204,41,54,0.25)" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle class="hotspot-ring" cx="870" cy="200" r="12" fill="none" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle cx="870" cy="200" r="6" fill="#CC2936" stroke="white" stroke-width="1.5"/>
+          <text x="870" y="222" text-anchor="middle" fill="#ff9999" font-size="7.5" font-family="Nunito" font-weight="800">TIMUR →</text>
+          <text x="870" y="231" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="6.5" font-family="Nunito">Merauke</text>
+        </g>
+
+        <!-- Utara: P. Miangas -->
+        <g class="hotspot" id="hs-utara" onclick="klikHotspot('utara')">
+          <circle cx="535" cy="35" r="14" fill="rgba(204,41,54,0.25)" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle class="hotspot-ring" cx="535" cy="35" r="12" fill="none" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle cx="535" cy="35" r="6" fill="#CC2936" stroke="white" stroke-width="1.5"/>
+          <text x="535" y="20" text-anchor="middle" fill="#ff9999" font-size="7.5" font-family="Nunito" font-weight="800">↑ UTARA</text>
+          <text x="535" y="12" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="6.5" font-family="Nunito">P. Miangas</text>
+        </g>
+
+        <!-- Selatan: P. Rote -->
+        <g class="hotspot" id="hs-selatan" onclick="klikHotspot('selatan')">
+          <circle cx="390" cy="385" r="14" fill="rgba(204,41,54,0.25)" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle class="hotspot-ring" cx="390" cy="385" r="12" fill="none" stroke="rgba(204,41,54,0.5)" stroke-width="1.5"/>
+          <circle cx="390" cy="385" r="6" fill="#CC2936" stroke="white" stroke-width="1.5"/>
+          <text x="390" y="401" text-anchor="middle" fill="#ff9999" font-size="7.5" font-family="Nunito" font-weight="800">↓ SELATAN</text>
+          <text x="390" y="410" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="6.5" font-family="Nunito">P. Rote (NTT)</text>
+        </g>
+
+        <!-- LEGENDA kecil -->
+        <rect x="18" y="330" width="145" height="58" rx="8" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+        <text x="90" y="344" text-anchor="middle" fill="rgba(255,255,255,0.8)" font-size="8" font-family="Nunito" font-weight="700">LEGENDA</text>
+        <rect x="26" y="350" width="10" height="7" rx="2" fill="#2a8a45"/>
+        <text x="40" y="357" fill="rgba(255,255,255,0.7)" font-size="7" font-family="Nunito">Wilayah Daratan</text>
+        <circle cx="30" cy="367" r="4" fill="#CC2936" stroke="white" stroke-width="1"/>
+        <text x="40" y="370" fill="rgba(255,255,255,0.7)" font-size="7" font-family="Nunito">Batas Titik Terluar</text>
+        <line x1="26" y1="380" x2="52" y2="380" stroke="rgba(46,134,193,0.8)" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="58" y="383" fill="rgba(255,255,255,0.7)" font-size="7" font-family="Nunito">Zona Perairan</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- PANEL AI -->
+  <div class="ai-panel">
+    <div class="ai-header">
+      <div class="ai-avatar">🤖</div>
+      <div class="ai-info">
+        <h3>NKRI-AI Assistant</h3>
+        <span>⚡ Powered by Claude · Siap Menjelaskan</span>
+      </div>
+      <div class="status-dot"></div>
+    </div>
+
+    <div class="ai-body" id="aiBody">
+      <div class="ai-welcome" id="welcomeMsg">
+        <div class="icon">🗺️</div>
+        <p>Halo Penjelajah! Klik area pulau atau titik merah di peta untuk mendapat penjelasan dari AI.<br><br>Aku siap menjelaskan tentang Wilayah NKRI dengan suara! 🔊</p>
+      </div>
+      <div class="chat-area" id="chatArea" style="display:none"></div>
+    </div>
+
+    <div class="tts-bar" id="ttsBar" style="display:none">
+      <button class="btn-suara" id="btnSuara" onclick="ulangSuara()">🔊 Dengarkan Lagi</button>
+      <button class="btn-stop" id="btnStop" onclick="stopSuara()">⏹ Stop</button>
+    </div>
+
+    <div class="input-area">
+      <input type="text" class="input-tanya" id="inputTanya"
+        placeholder="Tanya sesuatu tentang Wilayah NKRI..." onkeydown="if(event.key==='Enter') kirimPertanyaan()">
+      <button class="btn-tanya" id="btnTanya" onclick="kirimPertanyaan()">Tanya AI 🚀</button>
+    </div>
+  </div>
+
+</div><!-- end main-layout -->
+
+<div class="footer-info">
+  <div class="info-chip">📚 Buku PPKn Kelas VII Kur. Merdeka · Bab 5 Sub Bab B</div>
+  <div class="info-chip">🔊 Text-to-Speech aktif di semua browser modern</div>
+  <div class="info-chip">📱 Bisa dibuka di HP via QR Code</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// DATA KONTEN PER ZONA
+// ============================================================
+const kontenZona = {
+  sumatera: {
+    judul: "Pulau Sumatera",
+    emoji: "🌴",
+    konteks: `Jelaskan tentang Pulau Sumatera sebagai bagian dari wilayah NKRI untuk siswa SMP kelas 7. Sertakan: letaknya (barat Indonesia, 5°LU-6°LS, 95°-109°BT), ukurannya (bagian dari luas daratan ±2.028.087 km² total seluruh Indonesia), lokasinya di garis khatulistiwa, perannya sebagai pulau besar ke-2, berbatasan barat dengan Samudra Hindia / India, posisinya sebagai bagian dari negara kepulauan berciri nusantara (Pasal 1 UU 43/2008). Gunakan bahasa yang ramah, menarik, dan mudah dimengerti anak SMP kelas 7. Maksimal 4 kalimat. Akhiri dengan fakta menarik.`
+  },
+  jawa: {
+    judul: "Pulau Jawa",
+    emoji: "🏝️",
+    konteks: `Jelaskan tentang Pulau Jawa sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: letaknya (6°-9°LS, 105°-112°BT), statusnya sebagai pulau terpadat di Indonesia bahkan dunia, posisinya sebagai pusat pemerintahan (Jakarta/ibu kota dulu), bagiannya dari 16.766 pulau Indonesia (data BPS 2021), dan hubungannya dengan konsep nusantara bahwa selat tidak memisahkan melainkan menghubungkan pulau-pulau. Gunakan bahasa ramah dan menarik untuk anak SMP. Maksimal 4 kalimat. Akhiri dengan fakta menarik.`
+  },
+  kalimantan: {
+    judul: "Pulau Kalimantan (Borneo)",
+    emoji: "🌿",
+    konteks: `Jelaskan tentang Pulau Kalimantan sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: letaknya di jantung Asia Tenggara, statusnya sebagai pulau terbesar ketiga di dunia, fakta bahwa Kalimantan dibagi antara Indonesia (Kalimantan), Malaysia (Sabah & Sarawak), dan Brunei Darussalam — hubungkan dengan keputusan BPUPK bahwa wilayah Borneo Utara akhirnya menjadi Malaysia/Brunei. Juga sebutkan posisi Ibu Kota Nusantara (IKN) yang baru di Kalimantan Timur. Bahasa mudah dipahami siswa SMP. Maksimal 4 kalimat.`
+  },
+  sulawesi: {
+    judul: "Pulau Sulawesi",
+    emoji: "🦅",
+    konteks: `Jelaskan tentang Pulau Sulawesi sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: bentuknya yang unik seperti huruf K atau anggrek yang memiliki empat lengan (semenanjung), letaknya di antara Kalimantan dan Maluku (sangat strategis), posisinya yang dilewati garis khatulistiwa, dan peranannya sebagai bagian dari kesatuan wilayah NKRI yang dihubungkan oleh lautan. Gunakan bahasa yang menyenangkan dan mudah dipahami. Maksimal 4 kalimat. Akhiri dengan fakta unik.`
+  },
+  papua: {
+    judul: "Pulau Papua",
+    emoji: "🦜",
+    konteks: `Jelaskan tentang Pulau Papua sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: statusnya sebagai batas timur Indonesia berbatasan dengan Papua Nugini (salah satu dari 4 batas wilayah NKRI), letaknya (1°-9°LS, 131°-141°BT), fakta bahwa Papua adalah pulau terbesar ke-2 di dunia, proses bergabungnya ke NKRI, hubungkan dengan keputusan BPUPK bahwa Ir. Sukarno merujuk kitab Negarakertagama bahwa Papua adalah bagian wilayah Majapahit. Bahasa mudah dipahami siswa SMP kelas 7. Maksimal 4 kalimat.`
+  },
+  ntt: {
+    judul: "Nusa Tenggara (NTT & NTB)",
+    emoji: "🐉",
+    konteks: `Jelaskan tentang Kepulauan Nusa Tenggara sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: letaknya di selatan Indonesia (7°-11°LS), Pulau Rote di NTT sebagai titik terluar NKRI di selatan berbatasan dengan Australia — ini salah satu dari 4 batas wilayah NKRI. Sebutkan juga keindahan alam (Komodo, Flores). Hubungkan dengan konsep wilayah selatan NKRI berbatasan dengan Australia melalui Laut Arafuru. Bahasa mudah dan menarik untuk siswa SMP. Maksimal 4 kalimat.`
+  },
+  maluku: {
+    judul: "Kepulauan Maluku",
+    emoji: "🌺",
+    konteks: `Jelaskan tentang Kepulauan Maluku sebagai bagian wilayah NKRI untuk siswa SMP kelas 7. Sertakan: letaknya di antara Sulawesi dan Papua, julukannya sebagai "Kepulauan Rempah-Rempah" yang membuat bangsa Eropa datang ke Indonesia, posisinya sebagai bagian dari 16.766 pulau Indonesia, dan peranannya dalam menjaga keutuhan wilayah NKRI di bagian timur. Hubungkan juga dengan sejarah bahwa Maluku adalah bagian dari Kesultanan Ternate yang disebut Ir. Sukarno sebagai dasar klaim wilayah hingga Papua. Bahasa menarik untuk siswa SMP. Maksimal 4 kalimat.`
+  },
+  'laut-teritorial': {
+    judul: "Laut Teritorial Indonesia",
+    emoji: "🌊",
+    konteks: `Jelaskan konsep Laut Teritorial Indonesia untuk siswa SMP kelas 7 berdasarkan buku PPKn Kurikulum Merdeka Bab 5. Sertakan: definisinya sebagai wilayah laut yang diukur dari garis pangkal kepulauan Indonesia sampai 12 mil laut saat air surut, luasnya 290.000 km² (data resmi BIG-TNI AL), artinya Indonesia punya hak penuh di zona ini (kedaulatan penuh), dan bedanya dengan ZEE. Juga sebutkan total luas perairan Indonesia 6.400.000 km² dan panjang garis pantai 108.000 km. Bahasa mudah dipahami siswa SMP. Maksimal 4 kalimat.`
+  },
+  zee: {
+    judul: "Zona Ekonomi Eksklusif (ZEE)",
+    emoji: "⚓",
+    konteks: `Jelaskan konsep Zona Ekonomi Eksklusif (ZEE) Indonesia untuk siswa SMP kelas 7 berdasarkan buku PPKn Kurikulum Merdeka Bab 5. Sertakan: definisinya sebagai area di luar laut teritorial dan zona tambahan dengan batas terluar 200 mil laut, luasnya 3.000.000 km² (data resmi BIG-TNI AL), hak Indonesia untuk memanfaatkan sumber daya alam di zona ini (ikan, minyak bumi, gas bumi), serta perbedaannya dengan Landas Kontinen (luas 2.800.000 km²) dan Zona Tambahan (24 mil). Gunakan analogi yang mudah dipahami siswa SMP. Maksimal 4 kalimat.`
+  },
+  barat: {
+    judul: "Batas Barat NKRI — Pulau Rondo, Sabang",
+    emoji: "🧭",
+    konteks: `Jelaskan tentang batas barat wilayah NKRI untuk siswa SMP kelas 7 sesuai buku PPKn Kelas 7 Kurikulum Merdeka Bab 5. Sertakan: Pulau Rondo (Sabang, Aceh) sebagai titik terluar barat Indonesia, berbatasan langsung dengan Samudra Hindia dan wilayah laut India, posisi astronomisnya (sekitar 5°LU, 95°BT), mengapa batas ini penting bagi kedaulatan NKRI, dan kaitannya dengan semboyan "Sabang sampai Merauke". Gunakan bahasa yang menarik dan mudah dipahami. Maksimal 4 kalimat. Akhiri dengan ajakan bangga menjaga batas negeri.`
+  },
+  timur: {
+    judul: "Batas Timur NKRI — Merauke, Papua",
+    emoji: "🦘",
+    konteks: `Jelaskan tentang batas timur wilayah NKRI untuk siswa SMP kelas 7 sesuai buku PPKn Kelas 7 Kurikulum Merdeka Bab 5. Sertakan: Kota Merauke (Papua Selatan) sebagai titik terluar timur Indonesia, berbatasan langsung dengan negara Papua Nugini di Pulau Papua (sesuai buku hal. 154-155), posisinya sekitar 141°BT, mengapa batas ini penting, dan kaitannya dengan frasa "Sabang sampai Merauke" sebagai simbol persatuan wilayah NKRI dari ujung barat hingga timur. Bahasa menarik untuk siswa SMP. Maksimal 4 kalimat.`
+  },
+  utara: {
+    judul: "Batas Utara NKRI — Pulau Miangas",
+    emoji: "🌏",
+    konteks: `Jelaskan tentang batas utara wilayah NKRI untuk siswa SMP kelas 7 sesuai buku PPKn Kelas 7 Kurikulum Merdeka Bab 5. Sertakan: Pulau Miangas (Sulawesi Utara) sebagai titik terluar utara Indonesia, berbatasan langsung dengan Filipina (sesuai buku: wilayah utara Indonesia berbatasan dengan Filipina, Malaysia, Singapura), posisinya sekitar 5°32'LU, 126°35'BT, fakta bahwa Pulau Miangas sempat dipersengketakan antara Belanda dan Amerika pada tahun 1928, dan pentingnya menjaga pulau terluar. Bahasa menarik siswa SMP. Maksimal 4 kalimat.`
+  },
+  selatan: {
+    judul: "Batas Selatan NKRI — Pulau Rote, NTT",
+    emoji: "🦘",
+    konteks: `Jelaskan tentang batas selatan wilayah NKRI untuk siswa SMP kelas 7 sesuai buku PPKn Kelas 7 Kurikulum Merdeka Bab 5. Sertakan: Pulau Rote (Nusa Tenggara Timur) sebagai titik terluar selatan Indonesia (sekitar 11°LS), berbatasan langsung dengan Laut Indonesia, Laut Arafuru, dan secara langsung berbatasan dengan negara Australia (sesuai buku: wilayah selatan Indonesia berbatasan dengan Australia), jarak Indonesia-Australia yang cukup dekat di sini, dan pentingnya menjaga kedaulatan di batas selatan. Bahasa menarik siswa SMP. Maksimal 4 kalimat.`
+  }
+};
+
+// ============================================================
+// STATE
+// ============================================================
+let zonaAktif = null;
+let pesanTerakhirAI = '';
+let sedangBerbicara = false;
+let sedangMemuat = false;
+const API_KEY_PLACEHOLDER = 'ISI_API_KEY_CLAUDE_DI_SINI';
+
+// ============================================================
+// FUNGSI KLIK ZONA DAN HOTSPOT
+// ============================================================
+function klikZona(id) {
+  if (sedangMemuat) return;
+  // Reset zona aktif sebelumnya
+  if (zonaAktif) {
+    const el = document.querySelector('#zona-' + zonaAktif) ||
+               document.querySelector('#hs-' + zonaAktif);
+    if (el) el.classList.remove('aktif');
+  }
+  zonaAktif = id;
+  const elBaru = document.querySelector('#zona-' + id);
+  if (elBaru) elBaru.classList.add('aktif');
+  tanyaAI(id, false);
+}
+
+function klikHotspot(arah) {
+  if (sedangMemuat) return;
+  if (zonaAktif) {
+    const el = document.querySelector('#zona-' + zonaAktif) ||
+               document.querySelector('#hs-' + zonaAktif);
+    if (el) el.classList.remove('aktif');
+  }
+  zonaAktif = arah;
+  const elBaru = document.querySelector('#hs-' + arah);
+  if (elBaru) elBaru.classList.add('aktif');
+  tanyaAI(arah, false);
+}
+
+// ============================================================
+// KIRIM PERTANYAAN MANUAL
+// ============================================================
+function kirimPertanyaan() {
+  const input = document.getElementById('inputTanya');
+  const teks = input.value.trim();
+  if (!teks || sedangMemuat) return;
+  input.value = '';
+  tanyaAI(null, true, teks);
+}
+
+// ============================================================
+// KOMUNIKASI DENGAN CLAUDE API
+// ============================================================
+async function tanyaAI(zonaId, dariUser, pertanyaanUser = '') {
+  stopSuara();
+  sedangMemuat = true;
+  document.getElementById('btnTanya').disabled = true;
+
+  // Sembunyikan welcome, tampilkan chat
+  document.getElementById('welcomeMsg').style.display = 'none';
+  document.getElementById('chatArea').style.display = 'flex';
+
+  const chatArea = document.getElementById('chatArea');
+
+  // Tampilkan pesan user jika ada
+  if (dariUser && pertanyaanUser) {
+    const msgUser = document.createElement('div');
+    msgUser.className = 'msg-user';
+    msgUser.textContent = pertanyaanUser;
+    chatArea.appendChild(msgUser);
+  } else if (zonaId && kontenZona[zonaId]) {
+    const msgUser = document.createElement('div');
+    msgUser.className = 'msg-user';
+    msgUser.textContent = `📍 Klik: ${kontenZona[zonaId].judul} ${kontenZona[zonaId].emoji}`;
+    chatArea.appendChild(msgUser);
+  }
+
+  // Tampilkan typing indicator
+  const typing = document.createElement('div');
+  typing.className = 'typing-indicator';
+  typing.id = 'typingIndicator';
+  typing.innerHTML = '<span></span><span></span><span></span>';
+  chatArea.appendChild(typing);
+  chatArea.scrollTop = chatArea.scrollHeight;
+
+  try {
+    // Susun prompt
+    let prompt = '';
+    if (!dariUser && zonaId && kontenZona[zonaId]) {
+      prompt = kontenZona[zonaId].konteks;
+    } else {
+      const konteksZona = zonaAktif && kontenZona[zonaAktif]
+        ? `Konteks: Siswa sedang melihat ${kontenZona[zonaAktif].judul} di peta NKRI. `
+        : '';
+      prompt = `${konteksZona}Pertanyaan siswa SMP kelas 7 tentang Wilayah NKRI (Bab 5 PPKn Kurikulum Merdeka, hal 152-159): "${pertanyaanUser}". Jawab dengan bahasa yang ramah, jelas, dan menarik untuk siswa SMP. Sertakan fakta relevan dari materi. Maksimal 4 kalimat.`;
+    }
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: 'Kamu adalah asisten pembelajaran PPKn yang ramah, antusias, dan informatif untuk siswa SMP kelas 7 Indonesia. Kamu menjelaskan materi Wilayah NKRI (Bab 5, Sub Bab B) berdasarkan Buku Teks Kurikulum Merdeka. Gunakan bahasa Indonesia yang mudah dipahami, menarik, dan penuh semangat kebangsaan. Jangan gunakan markdown, cukup teks biasa yang bisa dibaca dengan nyaman.',
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const jawabanAI = data.content?.[0]?.text || 'Maaf, terjadi kesalahan. Coba klik area lain di peta!';
+
+    // Hapus typing indicator
+    document.getElementById('typingIndicator')?.remove();
+
+    // Tampilkan pesan AI
+    const msgAI = document.createElement('div');
+    msgAI.className = 'msg-ai';
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.innerHTML = `🤖 NKRI-AI ${!dariUser && zonaId && kontenZona[zonaId] ? '— ' + kontenZona[zonaId].judul : ''}`;
+    msgAI.appendChild(label);
+    const isiPesan = document.createElement('div');
+    isiPesan.textContent = jawabanAI;
+    msgAI.appendChild(isiPesan);
+    chatArea.appendChild(msgAI);
+    chatArea.scrollTop = chatArea.scrollHeight;
+
+    pesanTerakhirAI = jawabanAI;
+    document.getElementById('ttsBar').style.display = 'flex';
+
+    // Otomatis putar suara
+    puterSuara(jawabanAI);
+
+  } catch (err) {
+    document.getElementById('typingIndicator')?.remove();
+    const msgErr = document.createElement('div');
+    msgErr.className = 'msg-ai';
+    msgErr.innerHTML = `<div class="msg-label">🤖 NKRI-AI</div>Maaf, koneksi ke AI bermasalah. Pastikan API key Claude sudah diisi dengan benar di kode, atau coba refresh halaman! (${err.message})`;
+    chatArea.appendChild(msgErr);
+    chatArea.scrollTop = chatArea.scrollHeight;
+  }
+
+  sedangMemuat = false;
+  document.getElementById('btnTanya').disabled = false;
+}
+
+// ============================================================
+// TEXT-TO-SPEECH (Web Speech API — gratis, built-in browser)
+// ============================================================
+function puterSuara(teks) {
+  if (!window.speechSynthesis) { tampilToast('Browser tidak mendukung TTS'); return; }
+  stopSuara();
+  const utter = new SpeechSynthesisUtterance(teks);
+  utter.lang = 'id-ID';
+  utter.rate = 0.95;
+  utter.pitch = 1.05;
+  utter.volume = 1;
+
+  // Coba pilih suara Bahasa Indonesia
+  const voices = speechSynthesis.getVoices();
+  const suaraID = voices.find(v => v.lang === 'id-ID') ||
+                  voices.find(v => v.lang.startsWith('id')) ||
+                  voices[0];
+  if (suaraID) utter.voice = suaraID;
+
+  utter.onstart = () => {
+    sedangBerbicara = true;
+    const btn = document.getElementById('btnSuara');
+    if (btn) { btn.classList.add('playing'); btn.textContent = '🔊 Sedang Menjelaskan...'; }
+  };
+  utter.onend = () => {
+    sedangBerbicara = false;
+    const btn = document.getElementById('btnSuara');
+    if (btn) { btn.classList.remove('playing'); btn.innerHTML = '🔊 Dengarkan Lagi'; }
+  };
+  utter.onerror = () => { sedangBerbicara = false; };
+
+  speechSynthesis.speak(utter);
+}
+
+function ulangSuara() { if (pesanTerakhirAI) puterSuara(pesanTerakhirAI); }
+
+function stopSuara() {
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  sedangBerbicara = false;
+  const btn = document.getElementById('btnSuara');
+  if (btn) { btn.classList.remove('playing'); btn.innerHTML = '🔊 Dengarkan Lagi'; }
+}
+
+// Muat suara saat halaman siap
+if (window.speechSynthesis) {
+  speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+  speechSynthesis.getVoices();
+}
+
+// ============================================================
+// TOAST NOTIFIKASI
+// ============================================================
+function tampilToast(pesan) {
+  const t = document.getElementById('toast');
+  t.textContent = pesan;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// Enter di input
+document.getElementById('inputTanya').addEventListener('keydown', e => {
+  if (e.key === 'Enter') kirimPertanyaan();
+});
+</script>
+</body>
+</html>
